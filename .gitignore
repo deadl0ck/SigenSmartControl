@@ -23,6 +23,12 @@ data/mode_change_events.jsonl
 data/forecast_calibration.json
 data/timed_export_state.json
 data/solar_clipping_last7days.png
+data/solcast_readings.jsonl
+data/zappi_telemetry.jsonl
+data/tapo_telemetry.jsonl
+data/.fallback_alert_sent
+data/*.duckdb
+data/*.duckdb.wal
 logs/
 
 # Claude Code

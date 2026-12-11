@@ -264,6 +264,34 @@ Three shell scripts manage the scheduler process. All write logs to `monitor.log
 tail -f monitor.log
 ```
 
+## Querying the data (DuckDB)
+
+The monitor appends to the JSONL files in `data/`, which stay the source of
+truth. `scripts/query.py` keeps a DuckDB copy of them in `data/sigen.duckdb`
+(gitignored) and runs SQL against it. Before each query it loads only the
+lines added since last time (well under a second); it rebuilds from scratch
+(~16 s) on first use, once a day so new fields appear, or if a file was
+truncated. Times are shown in Europe/Dublin.
+
+```sh
+source .venv/bin/activate
+python scripts/query.py --tables      # list tables/views with row counts
+python scripts/query.py "SELECT * FROM daily_solar ORDER BY day DESC LIMIT 7"
+python scripts/query.py "SELECT strftime(ts,'%Y-%m') m, round(avg(soc),1)
+                         FROM inverter WHERE hour(ts)=8 GROUP BY 1 ORDER BY 1"
+python scripts/query.py --csv out.csv "SELECT * FROM zappi"
+python scripts/query.py --rebuild     # force a full rebuild
+```
+
+- **Tidy views:** `inverter`, `mode_changes`, `zappi`, `tapo`, `daily_solar`.
+- **Raw tables** (all fields, nested): `inverter_telemetry`, `mode_change_events`,
+  `forecast_comparisons`, `forecast_solar_readings`, `solcast_readings`,
+  `zappi_telemetry`, `tapo_telemetry`. The April archives in
+  `data/imported-local-2026-04-18/` are included.
+- From Python: `from telemetry.duckdb_store import connect; con = connect()`.
+- The monitor doesn't write to DuckDB directly because only one process may
+  hold a DuckDB file open for writing.
+
 ## Configuration
 
 The core runtime settings live in `config/settings.py`.
@@ -1527,6 +1555,9 @@ python scripts/battery_throughput.py
 ```
 
 ## Recent Updates
+
+**2026-12-11**
+- **Telemetry is now queryable with SQL (DuckDB).** `scripts/query.py` copies all the JSONL archives into `data/sigen.duckdb` (19 MB vs ~148 MB of JSON, ~1 s per query) and runs SQL against it; the monitor still writes JSONL, which stays the source of truth. See [Querying the data](#querying-the-data-duckdb).
 
 **2026-11-13**
 - **Removed "Grid Imported Today" from the Zappi email section.** It was the whole-site grid import, not EV charging, so it was misleading under the EV charger heading.
