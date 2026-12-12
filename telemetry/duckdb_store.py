@@ -13,13 +13,17 @@ not have), or when the last full build is older than ``FULL_REBUILD_AFTER``
 so new fields are picked up.
 
 Only one process may open a DuckDB file for writing, which is why the monitor
-does not write here directly.
+does not write here directly. Concurrent syncs (cron and a manual query) are
+serialised with a lock file; if someone holds the database open, the sync is
+skipped and the next one catches up.
 """
 
 from __future__ import annotations
 
+import fcntl
 import os
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -236,12 +240,23 @@ def sync(
 ) -> str:
     """Bring the database up to date with the JSONL files.
 
-    Returns "rebuilt" or "incremental" to say what was done.
+    Returns "rebuilt", "incremental", or "busy" (another process has the
+    database open, so nothing was changed).
     """
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(f"{db_path}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _sync_locked(db_path, data_dir, rebuild)
+
+
+def _sync_locked(db_path: Path, data_dir: Path, rebuild: bool) -> str:
     if rebuild or not db_path.exists():
         full_rebuild(db_path, data_dir)
         return "rebuilt"
-    con = duckdb.connect(str(db_path))
+    try:
+        con = duckdb.connect(str(db_path))
+    except duckdb.IOException:
+        return "busy"
     try:
         if _needs_full_rebuild(con):
             ok = False
@@ -263,6 +278,13 @@ def connect(
     """Sync (unless refresh=False) and return a read-only connection."""
     if refresh or not db_path.exists():
         sync(db_path, data_dir)
-    con = duckdb.connect(str(db_path), read_only=True)
+    for attempt in range(60):
+        try:
+            con = duckdb.connect(str(db_path), read_only=True)
+            break
+        except duckdb.IOException:  # a sync is writing; wait for it
+            if attempt == 59:
+                raise
+            time.sleep(0.5)
     con.execute("SET TimeZone = 'Europe/Dublin'")
     return con

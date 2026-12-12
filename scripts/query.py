@@ -7,6 +7,7 @@ only new lines are read). Times are shown in Europe/Dublin.
 Examples:
     python scripts/query.py "SELECT * FROM daily_solar ORDER BY day DESC LIMIT 7"
     python scripts/query.py --tables
+    python scripts/query.py                    # just sync (what cron runs)
     python scripts/query.py --rebuild          # full rebuild, no query
     python scripts/query.py --csv out.csv "SELECT * FROM zappi"
 
@@ -29,7 +30,9 @@ from telemetry.duckdb_store import DEFAULT_DB_PATH, connect, sync  # noqa: E402
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("sql", nargs="?", help="SQL to run")
     parser.add_argument("--rebuild", action="store_true", help="force a full rebuild first")
     parser.add_argument("--no-refresh", action="store_true", help="query without syncing")
@@ -41,7 +44,10 @@ def main() -> int:
     started = time.monotonic()
     if args.rebuild or not args.no_refresh:
         action = sync(DEFAULT_DB_PATH, rebuild=args.rebuild)
-        print(f"[db {action} in {time.monotonic() - started:.1f}s]", file=sys.stderr)
+        if sys.stderr.isatty() or action != "incremental":  # keep scheduled runs quiet
+            print(f"[db {action} in {time.monotonic() - started:.1f}s]", file=sys.stderr)
+    if not args.sql and not args.tables:  # sync only (used by the cron job)
+        return 0
     con = connect(refresh=False)
 
     if args.tables:
@@ -52,11 +58,6 @@ def main() -> int:
         for name, kind in names:
             count = con.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0]
             print(f"{kind:<10} {name:<26} {count:>8} rows")
-        return 0
-
-    if not args.sql:
-        if not args.rebuild:
-            parser.print_help()
         return 0
 
     rel = con.sql(args.sql)

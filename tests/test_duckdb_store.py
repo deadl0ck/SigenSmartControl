@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import duckdb
@@ -92,3 +94,25 @@ def test_truncated_file_triggers_rebuild(env):
     _write(data / "tapo.jsonl", [])
     assert store.sync(db, data) == "rebuilt"
     assert _count(db) == 1
+
+
+def test_sync_is_skipped_while_another_process_reads(env):
+    data, db = env
+    store.sync(db, data)
+    holder = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import duckdb,sys; c=duckdb.connect(sys.argv[1], read_only=True); "
+            "print('ready', flush=True); sys.stdin.read()",
+            str(db),
+        ],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout.readline().strip() == "ready"
+        assert store.sync(db, data) == "busy"
+    finally:
+        holder.communicate("")

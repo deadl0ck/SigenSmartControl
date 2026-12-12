@@ -29,6 +29,7 @@ data/tapo_telemetry.jsonl
 data/.fallback_alert_sent
 data/*.duckdb
 data/*.duckdb.wal
+data/*.duckdb.lock
 logs/
 
 # Claude Code

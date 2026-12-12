@@ -283,6 +283,9 @@ python scripts/query.py --csv out.csv "SELECT * FROM zappi"
 python scripts/query.py --rebuild     # force a full rebuild
 ```
 
+- **Kept current by cron:** run `scripts/install_duckdb_sync.sh` once to sync
+  every 5 minutes (errors go to `logs/duckdb_sync.log`). If a query has the
+  database open, that sync is skipped and the next one catches up.
 - **Tidy views:** `inverter`, `mode_changes`, `zappi`, `tapo`, `daily_solar`.
 - **Raw tables** (all fields, nested): `inverter_telemetry`, `mode_change_events`,
   `forecast_comparisons`, `forecast_solar_readings`, `solcast_readings`,
@@ -1557,7 +1560,7 @@ python scripts/battery_throughput.py
 ## Recent Updates
 
 **2026-12-11**
-- **Telemetry is now queryable with SQL (DuckDB).** `scripts/query.py` copies all the JSONL archives into `data/sigen.duckdb` (19 MB vs ~148 MB of JSON, ~1 s per query) and runs SQL against it; the monitor still writes JSONL, which stays the source of truth. See [Querying the data](#querying-the-data-duckdb).
+- **Telemetry is now queryable with SQL (DuckDB).** `scripts/query.py` copies all the JSONL archives into `data/sigen.duckdb` (19 MB vs ~148 MB of JSON, ~1 s per query) and runs SQL against it; the monitor still writes JSONL, which stays the source of truth. `scripts/install_duckdb_sync.sh` can add a cron job that syncs it every 5 minutes. See [Querying the data](#querying-the-data-duckdb).
 
 **2026-11-13**
 - **Removed "Grid Imported Today" from the Zappi email section.** It was the whole-site grid import, not EV charging, so it was misleading under the EV charger heading.
